@@ -1,0 +1,16 @@
+.git
+.gitignore
+__pycache__
+*.pyc
+*.pyo
+.venv
+venv
+.env
+*.md
+LICENSE
+license.txt
+license.txt.example
+license.dat
+docker-compose*.yml
+tests/
+recordings/

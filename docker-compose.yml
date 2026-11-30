@@ -1,0 +1,20 @@
+services:
+  sdk:
+    container_name: faceplugin-face-recognition-liveness-demo
+    build: .
+    image: faceplugin/face-recognition-liveness-demo:local
+    platform: linux/amd64
+    privileged: true
+    shm_size: "2gb"
+    ports:
+      - "8094:8094"
+    environment:
+      PORT: "8094"
+      LICENSE: /root/facesdk/license.txt
+      FACESDK_HTTPS: "1"
+    volumes:
+      - ./license.txt:/root/facesdk/license.txt
+      - ./recordings:/root/facesdk/recordings
+      # Linux hosts only: keep this for a stable Docker machine code.
+      - /etc/machine-id:/etc/machine-id:ro
+    restart: unless-stopped
