@@ -14,6 +14,7 @@ Jump: [Quick start](#quick-start) · [Get the runtime](#get-the-runtime) · [Sta
 ## Quick start
 
 - [ ] `docker pull faceplugin/face-recognition-liveness-sdk:latest` — or clone [FaceRecognition-ActiveLiveness-Docker](https://github.com/Faceplugin-ltd/FaceRecognition-ActiveLiveness-Docker) for a native run
+- [ ] Native run only: download the **Lite** recognition runtime and the liveness runtime into `libs/` — [Get the runtime](#get-the-runtime). Lite, not Plus: Plus is far slower on video
 - [ ] Start it with the host machine id and 2 GB shared memory — [Start the API](#start-the-api)
 - [ ] Copy the machine code from the logs (or `GET /api/v1/machinecode`)
 - [ ] [Contact us](#contact) for a license key → `POST /api/v1/activate`
@@ -104,13 +105,6 @@ For a native Linux run, `libs/` is empty on GitHub because the native libraries 
 | Face Liveness Detection | [FaceLivenessDetection-Docker releases](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Docker/releases/tag/latest) | `libs/liveness/cpu/` |
 
 The recognition release holds **two editions**. Take **Lite** unless you already know you need Plus.
-
-| Edition | Use it for |
-| ------- | ---------- |
-| **Lite** (recommended) | The standard recognition engine, and what this demo is tuned against |
-| **Plus** | The premium engine, for higher-accuracy deployments |
-
-Both expose the same API and the same file layout, so you can switch later without changing your integration.
 
 1. Clone the repo (if you have not already):
 
