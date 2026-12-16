@@ -14,25 +14,26 @@ RUN pip3 install --no-cache-dir -r requirements.txt
 RUN python -c "from werkzeug.serving import generate_adhoc_ssl_context; generate_adhoc_ssl_context()"
 
 COPY app.py sdk.py http_body.py license_ux.py \
-     liveness_session.py video_analysis.py run.sh ./
+     liveness_session.py video_analysis.py ./
 COPY demo ./demo/
 COPY libs ./libs/
 
 ENV LICENSE=/root/facesdk/license.txt
-ENV LD_LIBRARY_PATH=/root/facesdk/libs/recognition/cpu:/root/facesdk/libs/liveness/cpu
+ENV LD_LIBRARY_PATH=/root/facesdk/libs/cpu
 ENV PORT=8094
 ENV FACESDK_BIND_HOST=0.0.0.0
 ENV FACESDK_HTTPS=1
 
-RUN chmod +x ./run.sh \
-    && test -f ./libs/recognition/cpu/libFaceRecognitionSDK.so \
-    && test -f ./libs/recognition/cpu/libfacerec.so \
-    && test -f ./libs/recognition/cpu/far.fpk \
-    && (test -f ./libs/recognition/cpu/libonnxruntime.so || test -f ./libs/recognition/cpu/libonnxruntime.so.1) \
-    && test -f ./libs/liveness/cpu/libFaceLivenessSDK.so \
-    && test -f ./libs/liveness/cpu/libfacerec.so \
-    && test -f ./libs/liveness/cpu/fal.fpk \
-    && (test -f ./libs/liveness/cpu/libonnxruntime.so || test -f ./libs/liveness/cpu/libonnxruntime.so.1)
+RUN test -f ./libs/cpu/libFaceRecognitionSDK.so \
+    && test -f ./libs/cpu/libFaceLivenessSDK.so \
+    && test -f ./libs/cpu/libonnxruntime.so.1 \
+    && test -f ./libs/cpu/libonnxruntime_providers_shared.so \
+    && test -f ./libs/cpu/fpmodels/det.fpx \
+    && test -f ./libs/cpu/fpmodels/lmk.fpx \
+    && test -f ./libs/cpu/fpmodels/attr.fpx \
+    && test -f ./libs/cpu/fpmodels/recog.fpx \
+    && test -f ./libs/cpu/fpmodels/live.fpx \
+    && test -f ./libs/cpu/fpmodels/deepfake.fpx
 
-CMD ["./run.sh"]
+CMD ["python3", "app.py"]
 EXPOSE 8094

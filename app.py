@@ -27,6 +27,7 @@ import json
 import logging
 import os
 import re
+import sys
 import secrets
 import time
 from datetime import datetime
@@ -189,10 +190,7 @@ def backend():
             "product": "FaceRecognitionLivenessSDK",
             "sdk_version": API_VERSION,
             "backend": name,
-            "lib_dirs": {
-                "recognition": f"libs/recognition/{name}",
-                "liveness": f"libs/liveness/{name}",
-            },
+            "lib_dir": f"libs/{name}",
         }
     )
 
@@ -288,6 +286,24 @@ def liveness():
 @route("/check_liveness", ["POST"])
 def check_liveness():
     return liveness()
+
+
+@route("/deepfake", ["POST"])
+def deepfake():
+    require_liveness()
+    try:
+        return sdk_json(sdk.deepfake(_image(_body())))
+    except ValueError as ex:
+        raise ApiError(-19, str(ex) or "Image not suitable") from None
+
+
+@route("/liveness_deepfake", ["POST"])
+def liveness_deepfake():
+    require_liveness()
+    try:
+        return sdk_json(sdk.liveness_deepfake(_image(_body())))
+    except ValueError as ex:
+        raise ApiError(-19, str(ex) or "Image not suitable") from None
 
 
 # ---------------------------------------------------------------- liveness sessions
@@ -416,7 +432,7 @@ def demo_asset(asset: str):
         raise ApiError(-10, "Not found", 404)
     # Models and WASM are tens of MB; cache them so a second visit (or Start after
     # preload) does not re-download over the TLS development server.
-    max_age = 86400 if asset.startswith(("models/", "vendor/", "js/", "style.css")) else 0
+    max_age = 86400 if asset.startswith(("models/", "ort/", "js/", "style.css")) else 0
     return send_from_directory(DEMO_DIR, asset, max_age=max_age)
 
 
@@ -455,11 +471,46 @@ def unhandled(ex: Exception):
     return envelope(False, -19, str(ex), None, 500)
 
 
+def _require_docker_launch(example: str) -> None:
+    """Refuse a plain docker run so the license binds to the host machine id."""
+    if not os.path.isfile("/.dockerenv"):
+        return
+    ok = os.path.ismount("/etc/machine-id")
+    try:
+        shm = os.statvfs("/dev/shm")
+        if shm.f_blocks * shm.f_frsize < 1900000 * 1024:
+            ok = False
+    except OSError:
+        ok = False
+    try:
+        cap = int(Path("/proc/1/status").read_text(encoding="utf-8").split("CapEff:")[1].split()[0], 16)
+        if not cap & (1 << 21):
+            ok = False
+    except (OSError, IndexError, ValueError):
+        ok = False
+    if ok:
+        return
+    print(
+        "ERROR: Do not start this image with a plain docker run.\n"
+        "That uses the container's own machine id, so the license machine code is wrong.\n\n"
+        + example,
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+
+
 def main() -> None:
+    _require_docker_launch(
+        "docker run -d --name faceplugin-face-recognition-liveness \\\n"
+        "  --shm-size=2gb --privileged \\\n"
+        "  -p 8094:8094 \\\n"
+        "  -v /etc/machine-id:/etc/machine-id:ro \\\n"
+        "  faceplugin/face-recognition-liveness-sdk:latest"
+    )
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     port = int(os.environ.get("PORT", os.environ.get("FACESDK_PORT", "8094")))
-    host = os.environ.get("FACESDK_BIND_HOST", "127.0.0.1")
-    https_enabled = os.environ.get("FACESDK_HTTPS", "0") not in {"0", "false", "False", ""}
+    host = os.environ.get("FACESDK_BIND_HOST", "0.0.0.0")
+    https_enabled = os.environ.get("FACESDK_HTTPS", "1") not in {"0", "false", "False", ""}
     ssl_cert = os.environ.get("FACESDK_SSL_CERT", "").strip()
     ssl_key = os.environ.get("FACESDK_SSL_KEY", "").strip()
     scheme = "https" if https_enabled else "http"

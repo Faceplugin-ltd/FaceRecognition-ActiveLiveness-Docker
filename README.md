@@ -41,6 +41,8 @@ All processing stays on your machine. **No** biometric data is sent to FacePlugi
 | ------- | --- |
 | **Active liveness** — server-issued challenge, verified from the recorded video | `POST /api/v1/liveness/session` · `POST /api/v1/liveness/session/{id}/verify` · [how it works](#active-liveness-check) |
 | **Passive liveness** — one photo, real or spoof | `POST /api/v1/liveness` · `sdk.liveness` |
+| **Deepfake** — whole frame; a face is not required. Fake when `fake_score` is strictly above 0.5 | `POST /api/v1/deepfake` · `sdk.deepfake` |
+| **Liveness and deepfake** — liveness first, then deepfake. Outer `pass` is true only when liveness passes and `fake` is false. No face returns code 2 `NO_FACE` | `POST /api/v1/liveness_deepfake` · `sdk.liveness_deepfake` |
 | **1:1 verification** (two images) | `POST /api/v1/match` · `sdk.match` |
 | Face detection (bounding box, landmarks, pose, attributes) | `POST /api/v1/detect` · `sdk.detect` |
 | Face attributes without the quality models (faster) | `sdk.face_attribute` |
@@ -97,14 +99,14 @@ More CPU than the single-image products: this one analyses a whole video per che
 
 **Docker users can skip this**: both runtimes are already inside the image.
 
-For a native Linux run, `libs/` is empty on GitHub because the native libraries and model files are too large. This product is **CPU-only**, and it needs **both** runtimes, each in its own folder.
+For a native Linux run, `libs/` is empty on GitHub because the native libraries and model files are too large. This product is **CPU-only**. Both SDK libraries and every model go in the same folder, `libs/cpu/`.
 
 | Runtime | Download | Extract to |
 | ------- | -------- | ---------- |
-| Face Recognition — **Lite** (recommended) | [FaceRecognition-Docker releases](https://github.com/Faceplugin-ltd/FaceRecognition-Docker/releases/tag/latest) | `libs/recognition/cpu/` |
-| Face Liveness Detection | [FaceLivenessDetection-Docker releases](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Docker/releases/tag/latest) | `libs/liveness/cpu/` |
+| Face Recognition — **Lite** (recommended) | [FaceRecognition-Docker releases](https://github.com/Faceplugin-ltd/FaceRecognition-Docker/releases/tag/latest) | `libs/cpu/` |
+| Face Liveness Detection | [FaceLivenessDetection-Docker releases](https://github.com/Faceplugin-ltd/FaceLivenessDetection-Docker/releases/tag/latest) | `libs/cpu/` |
 
-The recognition release holds **two editions**. Take **Lite** unless you already know you need Plus.
+The recognition release holds **two editions**. Take **Lite** unless you already know you need Plus. Put both archives in `libs/cpu/` so the libraries and `fpmodels` sit together.
 
 1. Clone the repo (if you have not already):
 
@@ -114,12 +116,25 @@ The recognition release holds **two editions**. Take **Lite** unless you already
    ```
 
 2. Open each release page above and download the Linux archive.
-3. Extract the files **directly** into their folders, not into a subfolder:
+3. Extract both archives **directly** into `libs/cpu/`, not into a nested subfolder:
 
    ```text
-   libs/recognition/cpu/    libFaceRecognitionSDK.so, libfacerec.so, far.fpk, libonnxruntime.so, ...
-   libs/liveness/cpu/       libFaceLivenessSDK.so,    libfacerec.so, fal.fpk, libonnxruntime.so, ...
+   Face-Recognition-LivenessDetection-Demo-Linux/
+   └── libs/cpu/
+           ├── libFaceRecognitionSDK.so
+           ├── libFaceLivenessSDK.so
+           ├── libonnxruntime.so.1
+           ├── libonnxruntime_providers_shared.so
+           └── fpmodels/
+                   ├── det.fpx
+                   ├── lmk.fpx
+                   ├── attr.fpx
+                   ├── recog.fpx
+                   ├── live.fpx
+                   └── deepfake.fpx
    ```
+
+   `det.fpx`, `lmk.fpx`, `attr.fpx`, and `recog.fpx` are the recognition models. `det.fpx`, `lmk.fpx`, and `live.fpx` load when liveness starts. `deepfake.fpx` loads on the first deepfake call.
 
 4. Install the Python dependencies:
 
@@ -127,7 +142,7 @@ The recognition release holds **two editions**. Take **Lite** unless you already
    pip3 install -r requirements.txt
    ```
 
-Keep the two folders separate — do not merge them, and do not delete one SDK's copy of a file because the other already has it. Both ship `libfacerec.so` and `libonnxruntime.so` at different versions, and only one copy of each can live in a process; `sdk.py` loads the **newer** of each before either SDK, and the start-up banner and `run.sh` say which. See [libs/README.md](libs/README.md).
+Both libraries load from that one folder. See [libs/README.md](libs/README.md).
 
 ## Start the API
 
@@ -149,10 +164,10 @@ docker logs faceplugin-face-recognition-liveness
 > `/etc/machine-id`, so the license machine code will not match the host and the key will
 > stop working.
 
-### Option B — Native Linux (`./run.sh`)
+### Option B — Native Linux (`python3 app.py`)
 
 ```bash
-./run.sh
+python3 app.py
 ```
 
 API and demo page: **https://localhost:8094/** — or **https://&lt;this-machine-ip&gt;:8094/** from a phone on the same network. Accept the certificate warning the first time.
@@ -160,7 +175,7 @@ API and demo page: **https://localhost:8094/** — or **https://&lt;this-machine
 HTTPS is on by default because browsers only grant camera access on `localhost` or over TLS. For plain HTTP on this machine only:
 
 ```bash
-FACESDK_HTTPS=0 FACESDK_BIND_HOST=127.0.0.1 ./run.sh
+FACESDK_HTTPS=0 FACESDK_BIND_HOST=127.0.0.1 python3 app.py
 ```
 
 The API starts even if activation fails. Copy the **machine code** from the log and send it to FacePlugin.
@@ -189,7 +204,7 @@ Licenses are **offline** and bound to your machine. Offline cryptography is pre-
 4. **Activate** with the license key:
 
 ```bash
-# After ./run.sh, paste the license key at the terminal prompt. You can try 3 times.
+# After python3 app.py, paste the license key at the terminal prompt. You can try 3 times.
 
 # Or paste the license key into ./license.txt (overwrite the file), then:
 
@@ -352,17 +367,13 @@ analyzer = video_analysis.VideoAnalyzer(
 verdict = analyzer.analyse("recordings/....webm", plan, step_params)
 ```
 
-HTTP endpoints (all under `/api/v1`, also at `/api`): `health`, `machinecode`, `licenseStatus`, `backend`, `activate`, `liveness`, `check_liveness`, `liveness/session`, `liveness/session/{id}/verify`, `recordings`, `recordings/{id}/meta`, `detect`, `quality`, `match`, `feature`, `similarity`. Full reference: the Postman collection.
+HTTP endpoints (all under `/api/v1`, also at `/api`): `health`, `machinecode`, `licenseStatus`, `backend`, `activate`, `liveness`, `check_liveness`, `deepfake`, `liveness_deepfake`, `liveness/session`, `liveness/session/{id}/verify`, `recordings`, `recordings/{id}/meta`, `detect`, `quality`, `match`, `feature`, `similarity`. Full reference: the Postman collection.
 
 ```bash
 python3 -m pytest tests/ -q
 ```
 
 62 tests, none of which need the native SDKs or a video file.
-
-## Known limitation on Linux
-
-Both SDKs ship their own `libfacerec.so` and `libonnxruntime.so` under the same soname. glibc resolves a dependency by soname against what is already loaded, so only one copy of each can exist in a process. `sdk.py` loads the newer copy of each before either SDK, which is what the Windows build was verified doing, and `run.sh` prints the overlapping file names at start-up. If the two ever ship genuinely incompatible versions, one process cannot host both SDKs — ctypes cannot reach `dlmopen`/`LM_ID_NEWLM` to give each its own namespace — and such a deployment must run them as separate services.
 
 ## Contact
 
