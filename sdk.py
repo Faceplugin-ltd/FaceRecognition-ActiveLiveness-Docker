@@ -479,19 +479,31 @@ def vw_poll_events() -> str:
     return _events_out.value.decode("utf-8", errors="replace")
 
 
-def tracker_session(threshold: float = 0.67):
-    """Context manager holding the one tracking session, started and stopped cleanly."""
+def tracker_session(threshold: float = 0.67, eyes: bool = False):
+    """Context manager holding the one tracking session, started and stopped cleanly.
+
+    ``eyes`` asks the tracker for eye openness only, which is what a blink check needs.
+    """
     from contextlib import contextmanager
 
     @contextmanager
     def _session():
         with _tracker_lock:
-            if vw_start(threshold) != 0:
-                raise RuntimeError("could not start the tracker")
+            previous = os.environ.get("FACEPLUGIN_TRACK_EYES")
+            if eyes:
+                os.environ["FACEPLUGIN_TRACK_EYES"] = "1"
+            else:
+                os.environ.pop("FACEPLUGIN_TRACK_EYES", None)
             try:
+                if vw_start(threshold) != 0:
+                    raise RuntimeError("could not start the tracker")
                 yield
             finally:
                 vw_stop()
+                if previous is None:
+                    os.environ.pop("FACEPLUGIN_TRACK_EYES", None)
+                else:
+                    os.environ["FACEPLUGIN_TRACK_EYES"] = previous
 
     return _session()
 

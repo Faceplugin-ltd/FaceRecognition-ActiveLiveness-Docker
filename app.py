@@ -57,8 +57,7 @@ app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = int(MAX_UPLOAD_MB * 1024 * 1024)
 
 analyzer = video_analysis.VideoAnalyzer(
-    # face_attribute rather than detect: the blink only needs the eyes, and it skips
-    # the quality models for roughly a third of the cost per frame.
+    # face_attribute is only the blink fallback. Tracking measures eye openness itself.
     liveness_fn=sdk.liveness, detect_fn=sdk.face_attribute, tracker=sdk
 )
 sessions = liveness_session.SessionStore(liveness_fn=sdk.liveness, analyzer=analyzer)
